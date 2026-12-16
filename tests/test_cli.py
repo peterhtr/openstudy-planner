@@ -1,3 +1,10 @@
+"""Tests for the terminal interface (``openstudy.cli``).
+
+Most tests call ``main(argv)`` in-process and capture stdout/stderr. A few run
+the tool in a separate process to check the real ``python -m`` entry point.
+Every test uses a temporary data file, so the student's real data is never touched.
+"""
+
 import io
 import json
 import os
@@ -14,6 +21,7 @@ SRC = Path(__file__).resolve().parent.parent / "src"
 
 
 class CliTestCase(unittest.TestCase):
+    """Group of tests: cli test case."""
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
@@ -30,7 +38,9 @@ class CliTestCase(unittest.TestCase):
 
 
 class CommandTests(CliTestCase):
+    """Group of tests: command."""
     def test_full_cycle_with_restarts(self):
+        """Full cycle with restarts."""
         # Every call loads the file again, like a new program start.
         code, out, _ = self.run_cli("add", "Practice linear equations", "--next-step", "Solve 2x - 6 = 0")
         self.assertEqual(code, 0)
@@ -64,12 +74,14 @@ class CommandTests(CliTestCase):
         self.assertIn("[done]", out)
 
     def test_empty_list_is_helpful(self):
+        """Empty list is helpful."""
         code, out, _ = self.run_cli("list")
         self.assertEqual(code, 0)
         self.assertIn("add", out)
         self.assertFalse(self.data.exists())  # read-only commands never create the file
 
     def test_change_next_step(self):
+        """Change next step."""
         self.run_cli("add", "Task")
         code, out, _ = self.run_cli("next-step", "1", "Try the second example")
         self.assertEqual(code, 0)
@@ -78,6 +90,7 @@ class CommandTests(CliTestCase):
         self.assertIn("(none)", out)
 
     def test_resume_without_saved_step(self):
+        """Resume without saved step."""
         self.run_cli("add", "Task")
         self.run_cli("start", "1")
         self.run_cli("pause", "1")
@@ -87,13 +100,16 @@ class CommandTests(CliTestCase):
 
 
 class ErrorTests(CliTestCase):
+    """Group of tests: error."""
     def test_validation_errors(self):
+        """Validation errors."""
         code, _, err = self.run_cli("add", "   ")
         self.assertEqual(code, 1)
         self.assertIn("Error: title cannot be empty", err)
         self.assertFalse(self.data.exists())
 
     def test_invalid_transitions(self):
+        """Invalid transitions."""
         self.run_cli("add", "Task")
         code, _, err = self.run_cli("pause", "1")
         self.assertEqual(code, 1)
@@ -102,11 +118,13 @@ class ErrorTests(CliTestCase):
         self.assertEqual(code, 1)
 
     def test_unknown_task(self):
+        """Unknown task."""
         code, _, err = self.run_cli("start", "7")
         self.assertEqual(code, 1)
         self.assertIn("There is no task with id 7", err)
 
     def test_invalid_break_minutes(self):
+        """Invalid break minutes."""
         self.run_cli("add", "Task")
         self.run_cli("start", "1")
         code, _, err = self.run_cli("pause", "1", "--break-minutes", "0")
@@ -114,11 +132,13 @@ class ErrorTests(CliTestCase):
         self.assertIn("break length", err)
 
     def test_usage_errors_exit_with_2(self):
+        """Usage errors exit with 2."""
         for argv in (["start", "abc"], ["pause", "1", "--break-minutes", "x"], [], ["bogus"], ["start"]):
             with self.subTest(argv=argv):
                 self.assertEqual(self.run_cli(*argv)[0], 2)
 
     def test_corrupt_file_is_not_overwritten(self):
+        """Corrupt file is not overwritten."""
         self.data.write_text("{broken", encoding="utf-8")
         for argv in (["list"], ["add", "New task"]):
             code, _, err = self.run_cli(*argv)
@@ -128,7 +148,9 @@ class ErrorTests(CliTestCase):
 
 
 class AccessibilityTests(CliTestCase):
+    """Group of tests: accessibility."""
     def test_output_has_no_sounds_or_control_codes(self):
+        """Output has no sounds or control codes."""
         outputs = []
         for argv in (
             ["add", "Task", "--next-step", "Step"],
@@ -146,6 +168,7 @@ class AccessibilityTests(CliTestCase):
                 self.assertNotIn(bad, text)
 
     def test_stored_data_contains_only_task_fields(self):
+        """Stored data contains only task fields."""
         self.run_cli("add", "Task")
         data = json.loads(self.data.read_text(encoding="utf-8"))
         self.assertEqual(set(data), {"version", "next_id", "tasks"})
@@ -167,6 +190,7 @@ class SeparateProcessTests(unittest.TestCase):
         )
 
     def test_pause_in_one_process_resume_in_another(self):
+        """Pause in one process resume in another."""
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp) / "tasks.json"
             first = self.run_process(data, "add", "Practice equations")

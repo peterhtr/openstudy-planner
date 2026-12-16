@@ -2,6 +2,12 @@
 
 Messages are short plain text: no colors, sounds, animations or timers.
 Exit codes: 0 success, 1 the request could not be completed, 2 invalid usage.
+
+How a command runs:
+  1. argparse reads the command line (invalid usage ends the program with code 2).
+  2. The saved tasks are loaded from the JSON file.
+  3. A handler function applies the command using the rules in ``study_sessions``.
+  4. If something changed, the file is saved BEFORE any success message is printed.
 """
 
 import argparse
@@ -12,16 +18,28 @@ from typing import List, Optional, Tuple
 from .storage import JsonStore, StorageError, default_data_path
 from .study_sessions import StudyError, StudyPlanner, Task
 
+# Shown in help text and example messages so students can copy the commands.
 PROG = "python3 -m openstudy"
 
 
 def _describe(task: Task) -> str:
+    """Format one task over one to three plain lines.
+
+    A numbered list with the state in square brackets reads well in a screen
+    reader and does not rely on colour or column alignment.
+    """
     line = f"{task.id}. [{task.state.label}] {task.title}"
     if task.next_step:
         line += f"\n   Next step: {task.next_step}"
     if task.pause_minutes:
         line += f"\n   Break: about {task.pause_minutes} minutes (optional, no timer is running)"
     return line
+
+
+# --- Command handlers -------------------------------------------------------
+# Every handler receives the loaded planner and the parsed arguments and returns
+# a pair: (message to print, whether the planner changed and must be saved).
+# Handlers never print or save themselves, which keeps them easy to test.
 
 
 def _add(planner: StudyPlanner, args: argparse.Namespace) -> Tuple[str, bool]:
@@ -31,6 +49,7 @@ def _add(planner: StudyPlanner, args: argparse.Namespace) -> Tuple[str, bool]:
 
 def _list(planner: StudyPlanner, args: argparse.Namespace) -> Tuple[str, bool]:
     tasks = planner.list_tasks(include_done=not args.open)
+    # Distinguish "nothing at all yet" from "everything is finished".
     if not tasks and args.open and planner.list_tasks():
         return "No open tasks. Every task is done.", False
     if not tasks:
@@ -47,7 +66,7 @@ def _start(planner: StudyPlanner, args: argparse.Namespace) -> Tuple[str, bool]:
     lines = [f"Started task {task.id}: {task.title}"]
     if task.next_step:
         lines.append(f"Next step: {task.next_step}")
-    lines.append(f'You can pause at any time with: pause {task.id}')
+    lines.append(f"You can pause at any time with: pause {task.id}")
     return "\n".join(lines), True
 
 
@@ -59,6 +78,7 @@ def _pause(planner: StudyPlanner, args: argparse.Namespace) -> Tuple[str, bool]:
     )
     if task.pause_minutes:
         lines.append(f"Break: about {task.pause_minutes} minutes (optional, no timer is running).")
+    # Reassure the student: no deadline, no pressure to come back at a set time.
     lines.append(f"Come back whenever you are ready with: resume {task.id}")
     return "\n".join(lines), True
 
@@ -66,6 +86,7 @@ def _pause(planner: StudyPlanner, args: argparse.Namespace) -> Tuple[str, bool]:
 def _resume(planner: StudyPlanner, args: argparse.Namespace) -> Tuple[str, bool]:
     task = planner.resume(args.id)
     lines = [f"Resuming task {task.id}: {task.title}"]
+    # Showing the saved step is the main purpose of pausing: no need to remember it.
     if task.next_step:
         lines.append(f"Saved next step: {task.next_step}")
     else:
@@ -85,6 +106,7 @@ def _next_step(planner: StudyPlanner, args: argparse.Namespace) -> Tuple[str, bo
     return f"Next step for task {task.id}: {saved}", True
 
 
+# Maps each command name to the function that handles it.
 _HANDLERS = {
     "add": _add,
     "list": _list,
@@ -98,6 +120,7 @@ _HANDLERS = {
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Describe every command, its arguments and its help text."""
     parser = argparse.ArgumentParser(
         prog=PROG,
         description="Plan study tasks, pause when you need to, and pick up where you left off.",
@@ -107,6 +130,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="JSON file used to save tasks (default: OPENSTUDY_DATA_FILE or a local data folder)",
     )
+    # required=True makes "no command" a usage error (exit code 2) with a help hint.
     sub = parser.add_subparsers(dest="command", required=True, metavar="command")
 
     p = sub.add_parser("add", help="create a study task")
@@ -140,6 +164,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    """Run one command and return the process exit code.
+
+    ``argv`` can be passed in by tests; when it is ``None`` argparse reads the
+    real command line.
+    """
     args = build_parser().parse_args(argv)  # exits with status 2 on invalid usage
     store = JsonStore(args.data_file or default_data_path())
     try:
@@ -148,6 +177,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         if changed:
             store.save(planner)  # save first, so success is only reported when it is true
     except (StudyError, StorageError) as error:
+        # Expected problems (bad input, wrong state, unreadable file) get a short
+        # message on stderr instead of a Python traceback.
         print(f"Error: {error}", file=sys.stderr)
         return 1
     print(message)

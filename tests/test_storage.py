@@ -1,3 +1,10 @@
+"""Tests for the JSON storage layer (``openstudy.storage``).
+
+All files are created inside temporary folders. The tests check round trips,
+atomic saving, rejection of damaged files (which must stay untouched) and the
+location of the default data file.
+"""
+
 import json
 import tempfile
 import unittest
@@ -9,6 +16,7 @@ from openstudy.study_sessions import StudyPlanner, TaskState
 
 
 class StorageTestCase(unittest.TestCase):
+    """Group of tests: storage test case."""
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
@@ -18,10 +26,13 @@ class StorageTestCase(unittest.TestCase):
 
 
 class PersistenceTests(StorageTestCase):
+    """Group of tests: persistence."""
     def test_missing_file_gives_empty_planner(self):
+        """Missing file gives empty planner."""
         self.assertEqual(self.store.load().list_tasks(), [])
 
     def test_round_trip_preserves_everything(self):
+        """Round trip preserves everything."""
         planner = StudyPlanner()
         planner.add_task("Equations", "Solve 2x - 6 = 0")
         paused = planner.add_task("Fractions")
@@ -38,16 +49,19 @@ class PersistenceTests(StorageTestCase):
         self.assertEqual(loaded.add_task("Next").id, 4)
 
     def test_creates_missing_folders(self):
+        """Creates missing folders."""
         self.store.save(StudyPlanner())
         self.assertTrue(self.path.exists())
 
     def test_non_ascii_text_survives(self):
+        """Non ascii text survives."""
         planner = StudyPlanner()
         planner.add_task("Equações do 1º grau", "Verificar o resultado")
         self.store.save(planner)
         self.assertEqual(self.store.load().get_task(1).title, "Equações do 1º grau")
 
     def test_file_is_plain_json_with_version(self):
+        """File is plain json with version."""
         planner = StudyPlanner()
         planner.add_task("T")
         self.store.save(planner)
@@ -56,13 +70,16 @@ class PersistenceTests(StorageTestCase):
         self.assertEqual(data["tasks"][0]["state"], "todo")
 
     def test_no_temporary_files_left_behind(self):
+        """No temporary files left behind."""
         self.store.save(StudyPlanner())
         self.store.save(StudyPlanner())
         self.assertEqual([p.name for p in self.path.parent.iterdir()], ["tasks.json"])
 
 
 class SafeWriteTests(StorageTestCase):
+    """Group of tests: safe write."""
     def test_failed_save_keeps_previous_file(self):
+        """Failed save keeps previous file."""
         planner = StudyPlanner()
         planner.add_task("Original")
         self.store.save(planner)
@@ -76,6 +93,7 @@ class SafeWriteTests(StorageTestCase):
 
 
 class InvalidFileTests(StorageTestCase):
+    """Group of tests: invalid file."""
     def write(self, content):
         self.path.parent.mkdir(parents=True)
         self.path.write_text(content, encoding="utf-8")
@@ -87,33 +105,41 @@ class InvalidFileTests(StorageTestCase):
         self.assertEqual(self.path.read_text(encoding="utf-8"), content)
 
     def test_corrupt_json(self):
+        """Corrupt json."""
         self.assert_rejected_and_untouched("{not json", "not valid JSON")
 
     def test_empty_file(self):
+        """Empty file."""
         self.assert_rejected_and_untouched("", "not valid JSON")
 
     def test_root_not_object(self):
+        """Root not object."""
         self.assert_rejected_and_untouched("[]", "JSON object")
 
     def test_unknown_version(self):
+        """Unknown version."""
         self.assert_rejected_and_untouched('{"version": 99, "tasks": []}', "unsupported data version")
 
     def test_tasks_not_a_list(self):
+        """Tasks not a list."""
         self.assert_rejected_and_untouched('{"version": 1, "tasks": {}}', "must be a list")
 
     def test_unknown_state(self):
+        """Unknown state."""
         task = {"id": 1, "title": "T", "next_step": "", "state": "sleeping", "pause_minutes": None}
         self.assert_rejected_and_untouched(
             json.dumps({"version": 1, "next_id": 2, "tasks": [task]}), "unknown state"
         )
 
     def test_duplicate_ids(self):
+        """Duplicate ids."""
         task = {"id": 1, "title": "T", "next_step": "", "state": "todo", "pause_minutes": None}
         self.assert_rejected_and_untouched(
             json.dumps({"version": 1, "next_id": 2, "tasks": [task, task]}), "duplicate task id"
         )
 
     def test_wrong_types_and_missing_fields(self):
+        """Wrong types and missing fields."""
         bad_tasks = [
             {"id": "1", "title": "T", "state": "todo"},
             {"id": 1, "title": "", "state": "todo"},
@@ -134,6 +160,7 @@ class InvalidFileTests(StorageTestCase):
                 self.assertEqual(self.path.read_text(encoding="utf-8"), content)
 
     def test_not_utf8(self):
+        """Not utf8."""
         self.path.parent.mkdir(parents=True)
         self.path.write_bytes(b"\xff\xfe\x00bad")
         with self.assertRaisesRegex(StorageError, "left unchanged"):
@@ -142,17 +169,21 @@ class InvalidFileTests(StorageTestCase):
 
 
 class DefaultPathTests(unittest.TestCase):
+    """Group of tests: default path."""
     def test_explicit_file_wins(self):
+        """Explicit file wins."""
         env = {"OPENSTUDY_DATA_FILE": "/tmp/x.json", "XDG_DATA_HOME": "/tmp/xdg"}
         self.assertEqual(default_data_path(env), Path("/tmp/x.json"))
 
     def test_xdg_data_home(self):
+        """Xdg data home."""
         self.assertEqual(
             default_data_path({"XDG_DATA_HOME": "/tmp/xdg"}),
             Path("/tmp/xdg/openstudy/study_tasks.json"),
         )
 
     def test_home_fallback_is_outside_the_repository(self):
+        """Home fallback is outside the repository."""
         path = default_data_path({})
         self.assertEqual(path, Path.home() / ".local" / "share" / "openstudy" / "study_tasks.json")
 
