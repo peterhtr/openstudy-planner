@@ -35,6 +35,40 @@ These choices have not yet been evaluated with students or with assistive techno
 
 Python 3 (developed with Python 3.13; the tests also pass on Python 3.14.4) and Git. No third-party packages are needed. Commands below are for Linux or macOS and are run from the repository root.
 
+## Try it in 2 minutes
+
+You only need Python 3 and Git. Nothing is installed, and the demo uses a temporary file, so none of your own data is touched.
+
+```bash
+git clone https://github.com/peterhtr/openstudy-planner.git
+cd openstudy-planner
+
+# 1. Run the automated tests (expected: "Ran 76 tests" and "OK")
+PYTHONPATH=src python3 -m unittest discover -s tests
+
+# 2. Solve equations exactly (a*x + b = 0)
+PYTHONPATH=src python3 -m openstudy.linear_equations 2 -6   # x = 3
+PYTHONPATH=src python3 -m openstudy.linear_equations 2 3    # x = -3/2 (an exact fraction)
+PYTHONPATH=src python3 -m openstudy.linear_equations 0 5    # explained error: no solution
+
+# 3. Pause and resume a study task, using a temporary data file
+export PYTHONPATH=src
+F=/tmp/openstudy-demo.json
+python3 -m openstudy --data-file $F add "Practice linear equations" --next-step "Solve 2x - 6 = 0"
+python3 -m openstudy --data-file $F start 1
+python3 -m openstudy --data-file $F pause 1 --next-step "Check the result by substitution" --break-minutes 5
+python3 -m openstudy --data-file $F resume 1     # the saved next step comes back
+python3 -m openstudy --data-file $F done 1
+python3 -m openstudy --data-file $F pause 1      # refused with a clear message
+rm -f $F
+```
+
+What to look for:
+
+- Each command is a separate program run, yet the task and its saved next step are still there. They persist in the JSON file.
+- Nothing is timed, nothing makes a sound and nothing resumes by itself. The break length is only a note.
+- Mistakes (an impossible action, a missing task, an empty title) give a short `Error:` message and a non-zero exit code, never a Python traceback.
+
 ## Run the study-session tool
 
 ```bash
