@@ -1,6 +1,6 @@
 # Project Blueprint (simplified)
 
-**Status:** planning document. Nothing below is implemented yet.
+**Status:** planning document. Only the items listed under "Implemented so far" at the end exist; everything else below is planned.
 
 ## Goal and audience
 A simple, open-source study and practice tool for high school students and independent learners. Starts with Mathematics.
@@ -33,3 +33,9 @@ Reproducible install and run; exercise and task flows work; tests and build pass
 
 ## Constraints
 Original content only; independent of any other commercial project; no fabricated history.
+
+## Implemented so far
+- `openstudy.linear_equations`: exact solver for `a*x + b = 0` (standard library only).
+- Local study-session core in the terminal: create and list tasks, start, voluntary pause with an optional next step and break length, resume, complete, with JSON storage outside the repository. Pure Python, no timers, no external services.
+
+The planned stack above (React, FastAPI, SQLite) is unchanged. Moving from JSON files to a database and API is a later decision that will need migrations and tests. The session rules are kept in a separate module so an API can reuse them.

@@ -1,6 +1,11 @@
 # Development
 
-Status: project scaffold with one small Python module (`src/openstudy/linear_equations.py`). There is no web application and no third-party dependency yet.
+Status: a small Python project with two parts, both using only the standard library:
+
+- `src/openstudy/linear_equations.py`: exact solver for `a*x + b = 0`.
+- `src/openstudy/study_sessions.py`, `storage.py`, `cli.py`: study tasks with voluntary pauses, local JSON storage and a terminal interface.
+
+There is no web application and no third-party dependency yet.
 
 ## Open the project
 
@@ -12,11 +17,31 @@ code OpenStudy.code-workspace
 ## Run and test
 
 ```bash
+PYTHONPATH=src python3 -m openstudy --help
 PYTHONPATH=src python3 -m openstudy.linear_equations 2 -6
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
 `PYTHONPATH=src` makes the `openstudy` package importable without installing it.
+
+## Code layout
+
+| File | Responsibility |
+| --- | --- |
+| `study_sessions.py` | Business rules and allowed state changes. No file access, no printing. |
+| `storage.py` | Reading and writing the JSON file safely. |
+| `cli.py` | Commands and messages for the terminal. |
+| `linear_equations.py` | Independent equation solver. |
+
+Keep these responsibilities separate so a future API or web interface can reuse the rules.
+
+## Trying the tool without touching your own data
+
+```bash
+PYTHONPATH=src python3 -m openstudy --data-file /tmp/demo.json add "Demo task"
+```
+
+Use fictional data only in examples and tests. Never store real student information.
 
 ## VS Code configuration
 
@@ -24,13 +49,13 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 - `.vscode/extensions.json`: recommended extensions (Python, Pylance, Ruff, ESLint, Prettier, EditorConfig).
 - `.editorconfig`: shared formatting rules.
 
-Debug and task configurations will be added together with the application code.
+Debug and task configurations will be added together with the web application.
 
 ## Git workflow
 
 ```bash
 git status            # check the state
-git pull              # update the local base
+git switch -c my-branch
 # make changes
 PYTHONPATH=src python3 -m unittest discover -s tests   # run the tests
 git diff              # review
