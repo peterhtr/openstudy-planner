@@ -33,7 +33,7 @@ These choices have not yet been evaluated with students or with assistive techno
 
 ## Requirements
 
-Python 3 (developed and tested with Python 3.13) and Git. No third-party packages are needed. Commands below are for Linux or macOS and are run from the repository root.
+Python 3 (developed with Python 3.13; the tests also pass on Python 3.14.4) and Git. No third-party packages are needed. Commands below are for Linux or macOS and are run from the repository root.
 
 ## Run the study-session tool
 
